@@ -1,54 +1,115 @@
-# Earthquakes in and around India (animint2)
+# Earthquakes in and around India
 
-**Question:** Where do deeper earthquakes occur in and around India?
+Explore where deeper earthquakes occur in and around India (2007–2026) using four linked Animint2 plots.
 
-- **Live visualization:** https://Khushisgh01.github.io/india-earthquakes-viz/
-- **Source code:** `india_earthquakes.R`
+- [Source repository](https://github.com/Khushisgh01/india-earthquakes-src)
+- [Visualization repository](https://github.com/Khushisgh01/india-earthquakes-viz)
+- [Live GitHub Pages site](https://khushisgh01.github.io/india-earthquakes-viz/)
 
-## Data
-Downloaded from the [USGS Earthquake Catalog](https://earthquake.usgs.gov/earthquakes/search/) on 2026-12-30 (`query.csv`).
-- Query: `minmagnitude=4.5`, `starttime=2006-12-30`, `endtime=2026-12-30`, `minlatitude=0`, `maxlatitude=40`, `minlongitude=60`, `maxlongitude=100`
-- Raw rows: 8,099 (0 duplicate IDs, 0 missing required values, 0 out-of-range coordinates, 0 below M4.5)
-- Filtered out: 1 row from 2006 (incomplete year), leaving **8,098** earthquakes from 2007–2026
+## Data and method
 
-## How to Run
+Data comes from the [USGS Earthquake Catalog](https://earthquake.usgs.gov/earthquakes/search/), saved in `data/query.csv` on 2026-12-30.
+
+Query parameters:
+
+- `minmagnitude=4.5`
+- `starttime=2006-12-30`, `endtime=2026-12-30`
+- `minlatitude=0`, `maxlatitude=40`
+- `minlongitude=60`, `maxlongitude=100`
+- `format=csv`
+
+The raw file has **8,099** rows (0 duplicate IDs, 0 missing required values, 0 out-of-range coordinates, 0 records below M4.5). One record from 2006 is excluded because the query began on 2006-12-30, leaving **8,098** earthquakes across **2007–2026**.
+
+Records are grouped by depth into:
+
+- **Shallow (`<=70 km`)**
+- **Intermediate (`70-300 km`)**
+- **Deep (`>300 km`)**
+
+Per-year summaries (`year_stats`) record total count, maximum magnitude, and median depth. The empirical cumulative magnitude–frequency table (`cum_freq`) counts `N(M >= m)` for each distinct magnitude `m` within each year.
+
+## Installation
+
+Tested with R 4.6.2, `maps` 3.4.4, `remotes` 2.5.0, `ggplot2` 4.0.5, and `animint2` (installed from GitHub).
+
 ```r
-install.packages(c("maps", "remotes"))
+install.packages(c("maps", "remotes", "gert", "gh"))
 remotes::install_github("animint/animint2")
+```
+
+Use a fresh R session and load only `animint2` when running the visualization.
+
+## Run locally
+
+From the project root (`india-earthquakes-src/`):
+
+```r
 source("india_earthquakes.R")
+```
+
+This cleans `data/query.csv` into `raw_quakes` / `quakes_clean` (avoiding R's built-in `datasets::quakes`), runs the validation checks, writes the interactive site to `out/`, and opens a local preview server on port `4321`.
+
+The four linked plots update together with a 3-second animation over `year`:
+
+1. **Earthquakes per year:** click any bar to select a year. A dark blue overlay and summary label show count, maximum magnitude, and median depth.
+2. **Map by year:** plain coastlines from `maps::map("world", interior = FALSE)` to avoid drawing political/disputed borders. Point size encodes magnitude and color encodes depth group. Click a quake to select it.
+3. **Depth vs. magnitude:** reversed y-axis so deeper earthquakes appear lower. Shares the `Depth` legend and the selected-quake highlight ring with the map.
+4. **Cumulative magnitude–frequency:** shows `N(M >= m)` for the selected year on a `log10` y-axis.
+
+## Checks
+
+Run the validation script from the project root:
+
+```r
 source("tests/validate.R")
 ```
 
-## Visualization
-Four linked `animint2` plots with a 3-second animation over `year`:
-1. **Earthquakes per year:** click a bar to select a year (dark blue bar + summary label showing count, max magnitude, and median depth).
-2. **Map by year:** coastlines only (`maps::map(..., interior = FALSE)`), point size = magnitude, color = depth group. Click a quake to highlight it.
-3. **Depth vs. magnitude:** reversed y-axis so deeper quakes appear lower; shares the `Depth` legend and selected-quake ring with the map.
-4. **Cumulative magnitude-frequency:** count of earthquakes with magnitude >= M for the selected year on a log10 y-axis.
+It runs `stopifnot()` checks for:
 
-## Findings & Limitations
-- Intermediate-depth earthquakes (70–300 km) cluster in the Hindu Kush / northwest, along the India–Myanmar region, and near Sumatra.
-- Only **2** earthquakes in 2007–2026 are deeper than 300 km.
-- **3,182** of 8,098 quakes (39.3%) have depth recorded as exactly `10 km`, which USGS uses as a default when depth is poorly constrained.
-- Plain coastlines are used instead of country borders to avoid showing disputed boundaries.
-- `chunk_vars = character()` is used so switching years during animation does not flash per-year chunk download banners over the plot titles.
+- no missing required fields, duplicate IDs, or out-of-range coordinates, magnitudes, or years
+- annual counts summing to `nrow(quakes_clean)`
+- depth labels matching the 70 km and 300 km cutoffs
+- cumulative magnitude counts per year starting at that year's total and remaining non-increasing
 
-## Validation
-`tests/validate.R` runs four `stopifnot()` checks (missing/duplicate/range checks, annual count sum, depth labels, and non-increasing cumulative counts per year). Both `source("india_earthquakes.R")` and `source("tests/validate.R")` passed in a fresh R session.
+In a fresh R session, both `source("india_earthquakes.R")` and `source("tests/validate.R")` printed:
 
-## ggplot2 Conflict
-Loading `ggplot2` after `animint2` overwrites 15 S3 methods and masks `animint2` functions like `ggplot()`, `aes()`, and `geom_point()`. Passing a `ggplot2` object to `animint()` fails:
+```text
+All validation checks passed.
+```
+
+## ggplot2 conflict
+
+With `ggplot2` 4.0.5 installed, loading `ggplot2` after `animint2` overwrote 15 S3 methods from `animint2` and masked functions including `ggplot()`, `aes()`, and `geom_point()`. Passing the resulting `ggplot2` object to `animint()` produced:
 
 ```text
 > library(animint2)
 > library(ggplot2)
 > p <- ggplot(mtcars, aes(wt, mpg)) + geom_point()
 > animint(p = p)
-Error in animint2dir(x, x$out.dir, ...) : 
+Saving animint in temporary directory; specify output directory using animint(out.dir="path/to/directory")
+Error in animint2dir(x, x$out.dir, ...) :
   list items must be ggplots or option lists, problem: p
 ```
 
-Because `animint2` is a separate fork of `ggplot2`, loading both mixes incompatible plot objects. Always restart R and load only `library(animint2)`.
+Restart R and attach only `library(animint2)` before building interactive visualizations.
 
-## AI Use
-I used an AI assistant to debug `animint2` options (`position = "identity"`, `chunk_vars = character()`, `help`) and outline this README. I downloaded the data, ran all code and checks, tested the interactions, and reviewed the findings myself.
+## Deployment
+
+The generated visualization is kept in a separate repository (`india-earthquakes-viz`) from the R source code (`india-earthquakes-src`). In `india_earthquakes.R`, `source` points to:
+
+`https://github.com/Khushisgh01/india-earthquakes-src/blob/main/india_earthquakes.R`
+
+To publish updates:
+
+```r
+source("india_earthquakes.R")
+animint2pages(viz, "india-earthquakes-viz")
+```
+
+## Findings and limitations
+
+- Intermediate-depth earthquakes (70–300 km) cluster in the Hindu Kush / northwest region, along the India–Myanmar region, and near Sumatra.
+- Only **2** earthquakes in 2007–2026 have depths greater than 300 km.
+- **3,182** of 8,098 earthquakes (39.3%) have depth recorded as exactly `10 km`, which USGS assigns when depth is poorly constrained.
+- `chunk_vars = character()` is set on the filtered layers so year changes during animation do not flash per-year chunk download banners over the plot titles.
+- Plain coastlines omit country borders, so geographic reference relies on coastlines and latitude/longitude axes.
